@@ -54,7 +54,7 @@ const HomePage = ({ user, onLogout }) => {
                     onClick={() => navigate(getDashboardRoute(user.role))}
                     data-testid="dashboard-link"
                   >
-                    Dashboard
+                    Dashboar
                   </Button>
                   <Button variant="outline" onClick={onLogout} data-testid="logout-button">
                     Logout

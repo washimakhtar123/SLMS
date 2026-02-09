@@ -19,6 +19,14 @@ import {
   ExamManagement
 } from './AdminDashboardModules';
 
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "../components/ui/dialog";
+
+
 const AdminDashboard = ({ user, onLogout }) => {
   return (
     <div className="min-h-screen bg-brand-cream">
@@ -190,9 +198,13 @@ const AdminHome = () => {
   );
 };
 
+
+import { Edit, Trash2 } from 'lucide-react'; // Add this import at the top
+
 const DepartmentManagement = () => {
   const [departments, setDepartments] = useState([]);
   const [showForm, setShowForm] = useState(false);
+  const [editingDepartment, setEditingDepartment] = useState(null);
   const [formData, setFormData] = useState({ name: '', code: '', description: '' });
 
   useEffect(() => {
@@ -201,7 +213,7 @@ const DepartmentManagement = () => {
 
   const fetchDepartments = async () => {
     try {
-      const response = await api.get('/api/courses/departments/all');
+      const response = await api.get('/api/departments/');
       setDepartments(response.data);
     } catch (error) {
       toast.error('Failed to fetch departments');
@@ -211,13 +223,44 @@ const DepartmentManagement = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      await api.post('/api/courses/departments', formData);
-      toast.success('Department created successfully');
+      if (editingDepartment) {
+        // Update department
+        await api.put(`/api/departments/${editingDepartment._id}`, formData);
+        toast.success('Department updated successfully');
+      } else {
+        // Create new department
+        await api.post('/api/departments/', formData);
+        toast.success('Department created successfully');
+      }
+      
       setShowForm(false);
+      setEditingDepartment(null);
       setFormData({ name: '', code: '', description: '' });
       fetchDepartments();
     } catch (error) {
-      toast.error(error.response?.data?.error || 'Failed to create department');
+      toast.error(error.response?.data?.error || 'Failed to save department');
+    }
+  };
+
+  const handleEdit = (department) => {
+    setFormData({
+      name: department.name,
+      code: department.code,
+      description: department.description || ''
+    });
+    setEditingDepartment(department);
+    setShowForm(true);
+  };
+
+  const handleDelete = async (departmentId) => {
+    if (!window.confirm('Are you sure you want to delete this department?')) return;
+    
+    try {
+      await api.delete(`/api/departments/${departmentId}`);
+      toast.success('Department deleted successfully');
+      fetchDepartments();
+    } catch (error) {
+      toast.error(error.response?.data?.error || 'Failed to delete department');
     }
   };
 
@@ -225,7 +268,17 @@ const DepartmentManagement = () => {
     <div>
       <div className="flex justify-between items-center mb-8">
         <h1 className="font-serif text-4xl font-bold text-brand-blue">Department Management</h1>
-        <Button onClick={() => setShowForm(!showForm)} className="bg-brand-blue" data-testid="add-department-button">
+        <Button 
+          onClick={() => {
+            setShowForm(!showForm);
+            if (showForm) {
+              setEditingDepartment(null);
+              setFormData({ name: '', code: '', description: '' });
+            }
+          }} 
+          className="bg-brand-blue" 
+          data-testid="add-department-button"
+        >
           {showForm ? 'Cancel' : 'Add Department'}
         </Button>
       </div>
@@ -233,23 +286,39 @@ const DepartmentManagement = () => {
       {showForm && (
         <Card className="mb-8">
           <CardHeader>
-            <CardTitle>Create New Department</CardTitle>
+            <CardTitle>{editingDepartment ? 'Edit Department' : 'Create New Department'}</CardTitle>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <Label>Department Name</Label>
-                <Input value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} required data-testid="dept-name-input" />
+                <Input 
+                  value={formData.name} 
+                  onChange={(e) => setFormData({...formData, name: e.target.value})} 
+                  required 
+                  data-testid="dept-name-input" 
+                />
               </div>
               <div>
                 <Label>Department Code</Label>
-                <Input value={formData.code} onChange={(e) => setFormData({...formData, code: e.target.value})} required data-testid="dept-code-input" />
+                <Input 
+                  value={formData.code} 
+                  onChange={(e) => setFormData({...formData, code: e.target.value})} 
+                  required 
+                  data-testid="dept-code-input" 
+                />
               </div>
               <div>
                 <Label>Description</Label>
-                <Input value={formData.description} onChange={(e) => setFormData({...formData, description: e.target.value})} data-testid="dept-desc-input" />
+                <Input 
+                  value={formData.description} 
+                  onChange={(e) => setFormData({...formData, description: e.target.value})} 
+                  data-testid="dept-desc-input" 
+                />
               </div>
-              <Button type="submit" className="bg-brand-blue" data-testid="submit-dept-button">Create Department</Button>
+              <Button type="submit" className="bg-brand-blue" data-testid="submit-dept-button">
+                {editingDepartment ? 'Update Department' : 'Create Department'}
+              </Button>
             </form>
           </CardContent>
         </Card>
@@ -267,18 +336,39 @@ const DepartmentManagement = () => {
                 <TableHead>Code</TableHead>
                 <TableHead>Description</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {departments.map((dept) => (
-                <TableRow key={dept._id}>
+                <TableRow key={dept._id} data-testid={`department-item-${dept.code || dept._id}`}>
                   <TableCell className="font-medium">{dept.name}</TableCell>
                   <TableCell>{dept.code}</TableCell>
-                  <TableCell>{dept.description}</TableCell>
+                  <TableCell className="max-w-xs truncate">{dept.description}</TableCell>
                   <TableCell>
-                    <span className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-green-100 text-green-800">
+                    <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs ${dept.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
                       {dept.isActive ? 'Active' : 'Inactive'}
                     </span>
+                  </TableCell>
+                  <TableCell className="text-right flex gap-2 justify-end">
+                    <Button 
+                      size="sm" 
+                      variant="outline" 
+                      onClick={() => handleEdit(dept)}
+                      data-testid={`edit-dept-${dept.code || dept._id}`}
+                      className="h-8 w-8 p-0"
+                    >
+                      <Edit className="h-4 w-4" />
+                    </Button>
+                    <Button 
+                      size="sm" 
+                      variant="destructive" 
+                      onClick={() => handleDelete(dept._id)}
+                      data-testid={`delete-dept-${dept.code || dept._id}`}
+                      className="h-8 w-8 p-0"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}
@@ -290,7 +380,11 @@ const DepartmentManagement = () => {
   );
 };
 
-const CourseManagement = () => {
+
+ const CourseManagement = () => {
+  const [editOpen, setEditOpen] = useState(false);
+  const [selectedCourse, setSelectedCourse] = useState(null);
+
   const [courses, setCourses] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [showForm, setShowForm] = useState(false);
@@ -299,44 +393,80 @@ const CourseManagement = () => {
     totalSeats: '', eligibilityPercentage: '', feesPerSemester: '', description: ''
   });
 
-  useEffect(() => {
-    fetchCourses();
-    fetchDepartments();
-  }, []);
+        // 🟢 OPEN EDIT MODAL
+      const openEdit = (course) => {
+        console.log("shdfjkska");
+        setSelectedCourse(course);
+        setEditOpen(true);
+      };
 
-  const fetchCourses = async () => {
-    try {
-      const response = await api.get('/api/courses');
-      setCourses(response.data);
-    } catch (error) {
-      toast.error('Failed to fetch courses');
-    }
-  };
+      // 🟢 UPDATE COURSE
+      const updateCourse = async () => {
+        try {
+          await api.put(
+            `http://localhost:8001/api/courses/${selectedCourse._id}`,
+            selectedCourse
+          );
+          toast.success("Course updated successfully");
+          setEditOpen(false);
+          fetchCourses();
+        } catch (error) {
+          toast.error("Failed to update course");
+        }
+      };
 
-  const fetchDepartments = async () => {
-    try {
-      const response = await api.get('/api/courses/departments/all');
-      setDepartments(response.data);
-    } catch (error) {
-      console.error(error);
-    }
-  };
+      // 🔴 DELETE COURSE
+      const deleteCourse = async (id) => {
+        if (!window.confirm("Are you sure you want to delete this course?")) return;
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      await api.post('/api/courses', formData);
-      toast.success('Course created successfully');
-      setShowForm(false);
-      fetchCourses();
-      setFormData({
-        name: '', code: '', departmentId: '', programType: '', duration: '', 
-        totalSeats: '', eligibilityPercentage: '', feesPerSemester: '', description: ''
-      });
-    } catch (error) {
-      toast.error(error.response?.data?.error || 'Failed to create course');
-    }
-  };
+        try {
+          await api.delete(`http://localhost:8001/api/courses/${id}`);
+          toast.success("Course deleted successfully");
+          fetchCourses();
+        } catch (error) {
+          toast.error("Failed to delete course");
+        }
+      };
+
+
+        useEffect(() => {
+          fetchCourses();
+          fetchDepartments();
+        }, []);
+
+        const fetchCourses = async () => {
+          try {
+            const response = await api.get('/api/courses');
+            setCourses(response.data);
+          } catch (error) {
+            toast.error('Failed to fetch courses');
+          }
+        };
+
+        const fetchDepartments = async () => {
+          try {
+            const response = await api.get('/api/courses/departments/all');
+            setDepartments(response.data);
+          } catch (error) {
+            console.error(error);
+          }
+        };
+
+        const handleSubmit = async (e) => {
+          e.preventDefault();
+          try {
+            await api.post('/api/courses', formData);
+            toast.success('Course created successfully');
+            setShowForm(false);
+            fetchCourses();
+            setFormData({
+              name: '', code: '', departmentId: '', programType: '', duration: '', 
+              totalSeats: '', eligibilityPercentage: '', feesPerSemester: '', description: ''
+            });
+          } catch (error) {
+            toast.error(error.response?.data?.error || 'Failed to create course');
+          }
+        };
 
   return (
     <div>
@@ -430,6 +560,7 @@ const CourseManagement = () => {
                 <TableHead>Seats</TableHead>
                 <TableHead>Eligibility</TableHead>
                 <TableHead>Fees</TableHead>
+                <TableHead className="text-right  ">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -442,6 +573,81 @@ const CourseManagement = () => {
                   <TableCell>{course.availableSeats}/{course.totalSeats}</TableCell>
                   <TableCell>{course.eligibilityPercentage}%</TableCell>
                   <TableCell>₹{course.feesPerSemester || 0}</TableCell>
+
+                <TableCell className="text-right space-x-2">
+                  <Button
+                  className="bg-green-500"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openEdit(course)}
+                  >
+                   <Edit className="h-4 w-4" />
+                  </Button>
+
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => deleteCourse(course._id)}
+                  >
+                  <Trash2/>
+                  </Button>
+                </TableCell>     
+
+
+                <Dialog open={editOpen} onOpenChange={setEditOpen}>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Edit Course</DialogTitle>
+                    </DialogHeader>
+
+                    {selectedCourse && (
+                      <div className="space-y-4">
+                        <Input
+                          placeholder="Course Name"
+                          value={selectedCourse.name}
+                          onChange={(e) =>
+                            setSelectedCourse({ ...selectedCourse, name: e.target.value })
+                          }
+                        />
+
+                        <Input
+                          type="number"
+                          placeholder="Duration"
+                          value={selectedCourse.duration}
+                          onChange={(e) =>
+                            setSelectedCourse({ ...selectedCourse, duration: e.target.value })
+                          }
+                        />
+
+                        <Input
+                          type="number"
+                          placeholder="Total Seats"
+                          value={selectedCourse.totalSeats}
+                          onChange={(e) =>
+                            setSelectedCourse({ ...selectedCourse, totalSeats: e.target.value })
+                          }
+                        />
+
+                        <Input
+                          type="number"
+                          placeholder="Fees per Semester"
+                          value={selectedCourse.feesPerSemester}
+                          onChange={(e) =>
+                            setSelectedCourse({
+                              ...selectedCourse,
+                              feesPerSemester: e.target.value,
+                            })
+                          }
+                        />
+
+                        <Button className="w-full bg-brand-blue" onClick={updateCourse}>
+                          Update Course
+                        </Button>
+                      </div>
+                    )}
+                  </DialogContent>
+                </Dialog>
+
                 </TableRow>
               ))}
             </TableBody>
@@ -451,6 +657,8 @@ const CourseManagement = () => {
     </div>
   );
 };
+
+
 
 const SubjectManagement = () => {
   const [subjects, setSubjects] = useState([]);
@@ -607,6 +815,8 @@ const SubjectManagement = () => {
   );
 };
 
+
+
 const StatsCard = ({ title, value, icon, color = 'blue' }) => {
   const colors = {
     blue: 'text-blue-600 bg-blue-100',
@@ -684,3 +894,7 @@ const Sidebar = ({ user, onLogout }) => (
 );
 
 export default AdminDashboard;
+
+
+
+
